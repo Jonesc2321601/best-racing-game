@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1280, initial-scale=1" />
+<title>Apex Circuit — top-down racing</title>
+<style>
+  :root {
+    --ink: #e9eef7;
+    --dim: #8ea2b8;
+    --accent: #ffb020;
+    --panel: rgba(9, 13, 19, 0.84);
+    --line: rgba(160, 190, 220, 0.18);
+    --digits: "Consolas", "SF Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #04060a;
+    color: var(--ink);
+    font: 15px/1.35 "Segoe UI", system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  #stage {
+    position: relative;
+    width: 1280px;
+    height: 800px;
+    margin: 0 auto;
+    background: #080b11;
+    overflow: hidden;
+  }
+  #track { display: block; width: 1280px; height: 800px; }
+  .panel {
+    position: absolute;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 18px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  }
+  .cap {
+    font-size: 14px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .num {
+    font-family: var(--digits);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #lap-panel {
+    top: 18px;
+    left: 18px;
+    min-width: 208px;
+    border-left: 5px solid var(--accent);
+  }
+  #hud-lap { font-size: 46px; letter-spacing: 0.02em; }
+  #clock-panel {
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 26px;
+    align-items: flex-end;
+  }
+  #clock-panel .cell { text-align: center; }
+  #clock-panel .num { font-size: 26px; }
+  #hud-time { font-size: 30px; }
+  #pos-panel {
+    top: 18px;
+    right: 18px;
+    min-width: 168px;
+    text-align: right;
+    border-right: 5px solid #3fd0ff;
+  }
+  #hud-pos { font-size: 46px; }
+  #standings-panel {
+    top: 148px;
+    right: 18px;
+    width: 246px;
+    padding: 12px;
+  }
+  #hud-standings { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .standing, .result-row {
+    display: grid;
+    grid-template-columns: 24px 12px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    font-size: 15px;
+    padding: 4px 6px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .standing.me { background: rgba(63, 208, 255, 0.16); }
+  .standing .place, .result-row .place { font-family: var(--digits); color: var(--dim); }
+  .chip { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .standing .lap { font-family: var(--digits); color: var(--dim); font-size: 13px; }
+  #speed-panel {
+    bottom: 18px;
+    right: 18px;
+    min-width: 236px;
+    text-align: right;
+    border-bottom: 5px solid #ff5a3c;
+  }
+  #hud-speed { font-size: 84px; letter-spacing: -0.02em; }
+  #speed-panel .unit { font-size: 18px; letter-spacing: 0.22em; color: var(--dim); margin-left: 8px; }
+  #controls-panel {
+    bottom: 18px;
+    left: 18px;
+    color: var(--dim);
+    font-size: 14px;
+    letter-spacing: 0.06em;
+  }
+  #controls-panel b { color: var(--ink); font-weight: 600; }
+  #race-banner {
+    position: absolute;
+    top: 128px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 26px;
+    border-radius: 999px;
+    background: rgba(255, 176, 32, 0.14);
+    border: 1px solid rgba(255, 176, 32, 0.5);
+    color: #ffd479;
+    font-size: 17px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  #race-banner.show { opacity: 1; }
+  #finish-panel {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 520px;
+    transform: translate(-50%, -46%) scale(0.96);
+    background: rgba(7, 11, 16, 0.95);
+    border: 1px solid rgba(255, 176, 32, 0.45);
+    border-radius: 18px;
+    padding: 22px 26px 20px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  #finish-panel.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #finish-title { font-size: 27px; letter-spacing: 0.02em; margin: 0 0 4px; }
+  #finish-panel .sub { color: var(--dim); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; }
+  .totals { display: flex; gap: 14px; margin: 14px 0 16px; }
+  .totals .box {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .totals .num { font-size: 26px; margin-top: 4px; }
+  #finish-laps { display: flex; flex-direction: column; gap: 6px; }
+  .result-row .laps, .result-row .best { font-family: var(--digits); color: var(--dim); font-size: 14px; }
+  #finish-panel .hint { margin-top: 14px; color: var(--dim); font-size: 13px; letter-spacing: 0.12em; }
+  /* The scene carries the motion; nothing in the HUD needs to slide or pulse. Anyone who asks
+     the system for less movement gets a still HUD and an unshaken camera (see render.js). */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="track" width="1280" height="800" aria-label="Top-down view of Apex Circuit"></canvas>
+
+  <div id="lap-panel" class="panel">
+    <div class="cap">Lap</div>
+    <div id="hud-lap" class="num">1/3</div>
+    <div class="cap" style="margin-top:6px">Apex Circuit · 3 laps</div>
+  </div>
+
+  <div id="clock-panel" class="panel">
+    <div class="cell">
+      <div class="cap">Race</div>
+      <div id="hud-time" class="num">00:00.00</div>
+    </div>
+    <div class="cell">
+      <div class="cap">Lap</div>
+      <div id="hud-lap-time" class="num">00:00.00</div>
+    </div>
+    <div class="cell">
+      <div class="cap">Best</div>
+      <div id="hud-best" class="num">--:--.--</div>
+    </div>
+  </div>
+
+  <div id="pos-panel" class="panel">
+    <div class="cap">Position</div>
+    <div id="hud-pos" class="num">1/4</div>
+    <div class="cap" style="margin-top:6px">of 4 cars</div>
+  </div>
+
+  <div id="standings-panel" class="panel">
+    <div class="cap">Running order</div>
+    <div id="hud-standings"></div>
+  </div>
+
+  <div id="speed-panel" class="panel">
+    <div class="cap">Speed</div>
+    <div><span id="hud-speed" class="num">0</span><span class="unit">km/h</span></div>
+  </div>
+
+  <div id="controls-panel" class="panel">
+    <b>↑ / W</b> throttle &nbsp;·&nbsp; <b>↓ / S</b> brake &nbsp;·&nbsp;
+    <b>← →</b> steer &nbsp;·&nbsp; <b>R</b> restart
+  </div>
+
+  <div id="race-banner">Rolling start</div>
+
+  <section id="finish-panel">
+    <div class="sub">Chequered flag</div>
+    <h1 id="finish-title">P1 OF 4 — RACE COMPLETE</h1>
+    <div class="totals">
+      <div class="box">
+        <div class="cap">Race time</div>
+        <div id="finish-total" class="num">00:00.00</div>
+      </div>
+      <div class="box">
+        <div class="cap">Best lap</div>
+        <div id="finish-best" class="num">--:--.--</div>
+      </div>
+    </div>
+    <div id="finish-laps"></div>
+    <div class="hint">Press R to race again</div>
+  </section>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
